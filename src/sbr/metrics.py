@@ -66,7 +66,7 @@ def compute_metrics(res: SimResult, theta_band_deg: float = 1.0, x_band: float =
 METRIC_LABELS = {
     "fallen": "Düştü mü",
     "theta_rms_deg": "θ RMS [°]",
-    "theta_max_deg": "|θ| maks [°]",
+    "theta_max_deg": "θ maks (mutlak) [°]",
     "theta_settle_s": "θ yerleşme [s]",
     "x_err_rms_m": "Konum hatası RMS [m]",
     "x_err_max_m": "Konum hatası maks [m]",
@@ -74,7 +74,7 @@ METRIC_LABELS = {
     "x_settle_s": "Konum yerleşme [s]",
     "x_overshoot_m": "Konum aşımı [m]",
     "v_err_rms_mps": "Hız hatası RMS [m/s]",
-    "energy_J": "Enerji ∫|τω| [J]",
+    "energy_J": "Mekanik enerji [J]",
     "tau_sq_int": "∫τ² dt [N²m²s]",
     "tau_peak_Nm": "Tepe tork [N·m]",
     "saturation_pct": "Doygunluk [%]",

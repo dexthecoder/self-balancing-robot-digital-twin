@@ -40,7 +40,8 @@ SWEEPS = {
         scenario="D6",
         param="delay_ms",
         values=np.arange(0, 42.5, 2.5),
-        fixed=dict(noise_scale=0.0),
+        # Uzun koşu: son 1.5 s'lik pencere itme sonrası geçici rejimin dışında kalsın
+        fixed=dict(noise_scale=0.0, t_end=8.0),
         metric=late_theta_p2p,
         xlabel="Algılama gecikmesi [ms]",
         ylabel="Son 1.5 s θ tepe-tepe [°]",
@@ -55,7 +56,7 @@ SWEEPS = {
         fixed={},
         metric=lambda r: compute_metrics(r)["theta_max_deg"],
         xlabel="İtme kuvveti [N] (100 ms)",
-        ylabel="|θ| maks [°]",
+        ylabel="θ maks (mutlak) [°]",
         title="İtme taraması — en büyük eğim (× = düştü)",
         threshold=None,
         threshold_label="",
