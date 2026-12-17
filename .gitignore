@@ -7,3 +7,9 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python paket/derleme çıktıları
+*.egg-info/
+build/
+dist/
+.pytest_cache/
