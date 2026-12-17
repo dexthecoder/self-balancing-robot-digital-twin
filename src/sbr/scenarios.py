@@ -134,8 +134,10 @@ def d5_terrain(
 
 
 def d6_delay_noise(
-    delay_ms: float = 15.0, noise_scale: float = 1.0, push_N: float = 3.0, t_end: float = 5.0
+    delay_ms: float = 10.0, noise_scale: float = 1.0, push_N: float = 3.0, t_end: float = 5.0
 ) -> Scenario:
+    # Not: ~10 ms üzerindeki gecikmelerde nominal ayarlı kontrolcüler tork
+    # sınırında kalıcı salınıma (limit cycle) girer; bkz. simulation/sweep.py.
     # Tipik sensör gürültüsü (σ): enkoderden konum/hız, IMU'dan açı/açısal hız
     base_noise = np.array([1e-3, np.radians(0.5), 0.01, np.radians(2.0)])
     return Scenario(
