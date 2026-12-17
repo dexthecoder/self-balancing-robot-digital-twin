@@ -107,14 +107,14 @@ Detaylı diyagramlar: [docs/](docs/)
 
 | Araç | Kullanım |
 |---|---|
-| Python 3.10+ | Ana geliştirme dili |
-| NumPy, SciPy | Dinamik model, doğrusallaştırma, LQR (Riccati çözümü) |
+| Python 3.10+ (geliştirmede 3.13) | Ana geliştirme dili |
+| NumPy, SciPy | Dinamik model, RK4 simülatörü, doğrusallaştırma, LQR (Riccati çözümü) |
 | Matplotlib | Grafikler ve sonuç görselleştirme |
-| PyBullet | Fizik tabanlı 3B simülasyon ortamı |
 | CVXPY | MPC optimizasyon problemi |
+| pytest | Model ve kontrolcü doğrulama testleri |
 | Git / GitHub | Sürüm kontrolü ve ilerleme takibi |
 
-> Simülasyon ortamı kesinleştiğinde bu tablo güncellenecektir.
+> **Simülasyon ortamı:** Kendi yazdığımız NumPy tabanlı doğrusal olmayan simülatör (1 kHz RK4, 200 Hz kontrol). PyBullet'ın Windows/Python 3.13 için hazır paketi bulunmadığından ve "gerçek" tesisin nominal modelden hangi bakımdan saptığını bilinçli olarak belirleyebilmek için bu yol seçildi. Gerekçe: [docs/02_kontrol.md](docs/02_kontrol.md).
 
 ---
 
@@ -126,9 +126,22 @@ cd self-balancing-robot-digital-twin
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .                       # src/sbr paketini kurar
 ```
 
-Simülasyonu çalıştırma komutları, kod eklendikçe burada belirtilecektir.
+```bash
+python -m pytest                       # model, simülatör ve kontrolcü testleri
+python simulation/run_experiments.py   # D1–D6 × {PID, LQR, LQI} → results/
+python simulation/sweep.py all         # gecikme / itme / yük taramaları → results/
+```
+
+| Klasör / dosya | İçerik |
+|---|---|
+| `src/sbr/dynamics.py` | Doğrusal olmayan model, doğrusallaştırma, denge analizi (İP1) |
+| `src/sbr/simulator.py`, `scenarios.py`, `metrics.py` | Simülatör, D1–D6 senaryoları, metrikler (İP2) |
+| `src/sbr/controllers/` | Kaskad PID, LQR, LQI (İP4) |
+| `docs/01_dinamik_model.md` | Model türetmesi ve varsayımlar |
+| `docs/02_kontrol.md` | Kontrolcü tasarımı ve ilk deney sonuçları |
 
 ---
 
@@ -159,10 +172,10 @@ Sonuçlar ve grafikler: [results/](results/)
 ## 9. Yol Haritası ve Düzenli İlerleme Günlüğü
 
 ### Yol Haritası
-- [ ] Dinamik model ve doğrusallaştırma (İP1)
-- [ ] Simülasyon ortamının kurulması (İP2)
+- [x] Dinamik model ve doğrusallaştırma (İP1)
+- [x] Simülasyon ortamının kurulması (İP2)
 - [ ] Durum kestirimi (İP3)
-- [ ] PID ve LQR kontrolcüleri (İP4)
+- [x] PID ve LQR kontrolcüleri (İP4)
 - [ ] MPC kontrolcüsü (İP4)
 - [ ] Sistem tanılama ve adaptif kontrol (İP5)
 - [ ] Digital Twin doğrulaması (İP6)
@@ -174,6 +187,7 @@ Sonuçlar ve grafikler: [results/](results/)
 |---|---|---|---|
 | 2026-11-20 | Grup oluşturuldu, Konu 08 seçildi, GitHub deposu ve klasör yapısı hazırlandı | Repo iskeleti hazır | Dinamik modelin çıkarılması ve simülasyon ortamının kurulması |
 | 2026-11-21 | Depo GitHub'a yüklendi, depo linki kayıt formuna eklenmek üzere hazırlandı | Repo yapısı rehbere uygun | Üyelerin CV'lerinin `cv/` klasörüne eklenmesi |
+| 2026-12-17 | İP1: Lagrange ile doğrusal olmayan model, doğrusallaştırma, denge analizi. İP2: simülatör ve D1–D6 senaryoları. İP4: kaskad PID, LQR, LQI. İlk deneyler ve parametre taramaları | Kontrolcüler tüm senaryolarda dengede. ~10 ms üzeri algılama gecikmesinde kalıcı salınım başlıyor. Eğimde LQR kalıcı konum hatası bırakıyor. PyBullet kurulamadı, kendi simülatörümüz kullanılıyor | İP3: IMU/enkoder modeli ve Kalman filtresi; MPC tasarımı |
 
 ---
 
