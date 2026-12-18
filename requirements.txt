@@ -1,5 +1,9 @@
-numpy
-scipy
-matplotlib
-pybullet
-cvxpy
+# Çekirdek (İP1–İP2)
+numpy>=1.26
+scipy>=1.11
+matplotlib>=3.8
+sympy>=1.12        # İP1 sembolik türetme ve testleri
+pytest>=7.4        # testler
+
+# İleriki iş paketleri
+cvxpy              # İP4 — MPC

@@ -1,0 +1,24 @@
+SymPy ile Lagrange–d'Alembert türetmesi:  M(θ) ν̇ = sağ taraf,  ν = (ṡ, θ̇, ψ̇)
+(sd = ṡ, thd = θ̇, psid = ψ̇)
+
+Kütle matrisi M(θ):
+  M[0,0] = (2*I_wa + 2*J_r + r**2*(m_b + 2*m_w))/r**2
+  M[0,1] = -2*J_r/r + l*m_b*cos(theta)
+  M[1,0] = -2*J_r/r + l*m_b*cos(theta)
+  M[1,1] = I_by + 2*J_r + l**2*m_b
+  M[2,2] = I_bx*sin(theta)**2 - I_bz*sin(theta)**2 + I_bz + I_wa*d**2/(2*r**2) + 2*I_wd + J_r*d**2/(2*r**2) + d**2*m_w/2 + l**2*m_b*sin(theta)**2
+
+Sağ taraf (s):
+  F_d - g*m_b*sin(alpha)*cos(psi) - 2*g*m_w*sin(alpha)*cos(psi) + l*m_b*psid**2*sin(theta) + l*m_b*thd**2*sin(theta) + tau_L/r + tau_R/r
+
+Sağ taraf (θ):
+  F_d*h_d*cos(theta) - g*l*m_b*sin(alpha)*cos(psi)*cos(theta) + g*l*m_b*sin(theta)*cos(alpha) + psid**2*(I_bx*sin(theta)*cos(theta) - I_bz*sin(theta)*cos(theta) + l**2*m_b*sin(theta)*cos(theta)) - tau_L - tau_R + tau_dtheta
+
+Sağ taraf (ψ):
+  -d*tau_L/(2*r) + d*tau_R/(2*r) + g*l*m_b*sin(alpha)*sin(psi)*sin(theta) - l*m_b*psid*sd*sin(theta) + tau_dpsi + thd*(-2*I_bx*psid*sin(theta)*cos(theta) + 2*I_bz*psid*sin(theta)*cos(theta) - 2*l**2*m_b*psid*sin(theta)*cos(theta))
+
+LaTeX:
+M = \left[\begin{matrix}\frac{2 I_{wa} + 2 J_{r} + r^{2} \left(m_{b} + 2 m_{w}\right)}{r^{2}} & - \frac{2 J_{r}}{r} + l m_{b} \cos{\left(\theta \right)} & 0\\- \frac{2 J_{r}}{r} + l m_{b} \cos{\left(\theta \right)} & I_{by} + 2 J_{r} + l^{2} m_{b} & 0\\0 & 0 & I_{bx} \sin^{2}{\left(\theta \right)} - I_{bz} \sin^{2}{\left(\theta \right)} + I_{bz} + \frac{I_{wa} d^{2}}{2 r^{2}} + 2 I_{wd} + \frac{J_{r} d^{2}}{2 r^{2}} + \frac{d^{2} m_{w}}{2} + l^{2} m_{b} \sin^{2}{\left(\theta \right)}\end{matrix}\right]
+rhs_s = F_{d} - g m_{b} \sin{\left(\alpha \right)} \cos{\left(\psi \right)} - 2 g m_{w} \sin{\left(\alpha \right)} \cos{\left(\psi \right)} + l m_{b} psid^{2} \sin{\left(\theta \right)} + l m_{b} thd^{2} \sin{\left(\theta \right)} + \frac{\tau_{L}}{r} + \frac{\tau_{R}}{r}
+rhs_theta = F_{d} h_{d} \cos{\left(\theta \right)} - g l m_{b} \sin{\left(\alpha \right)} \cos{\left(\psi \right)} \cos{\left(\theta \right)} + g l m_{b} \sin{\left(\theta \right)} \cos{\left(\alpha \right)} + psid^{2} \left(I_{bx} \sin{\left(\theta \right)} \cos{\left(\theta \right)} - I_{bz} \sin{\left(\theta \right)} \cos{\left(\theta \right)} + l^{2} m_{b} \sin{\left(\theta \right)} \cos{\left(\theta \right)}\right) - \tau_{L} - \tau_{R} + \tau_{dtheta}
+rhs_psi = - \frac{d \tau_{L}}{2 r} + \frac{d \tau_{R}}{2 r} + g l m_{b} \sin{\left(\alpha \right)} \sin{\left(\psi \right)} \sin{\left(\theta \right)} - l m_{b} psid sd \sin{\left(\theta \right)} + \tau_{dpsi} + thd \left(- 2 I_{bx} psid \sin{\left(\theta \right)} \cos{\left(\theta \right)} + 2 I_{bz} psid \sin{\left(\theta \right)} \cos{\left(\theta \right)} - 2 l^{2} m_{b} psid \sin{\left(\theta \right)} \cos{\left(\theta \right)}\right)

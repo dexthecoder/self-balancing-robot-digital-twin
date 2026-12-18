@@ -108,13 +108,18 @@ Detaylı diyagramlar: [docs/](docs/)
 | Araç | Kullanım |
 |---|---|
 | Python 3.10+ | Ana geliştirme dili |
-| NumPy, SciPy | Dinamik model, doğrusallaştırma, LQR (Riccati çözümü) |
-| Matplotlib | Grafikler ve sonuç görselleştirme |
-| PyBullet | Fizik tabanlı 3B simülasyon ortamı |
-| CVXPY | MPC optimizasyon problemi |
+| NumPy, SciPy | Dinamik model, RK4 simülasyonu, doğrusallaştırma, LQR (Riccati çözümü) |
+| SymPy | Hareket denklemlerinin sembolik türetilmesi ve doğrulanması (İP1) |
+| Matplotlib | Grafikler, animasyon (GIF) |
+| pytest | Model ve simülasyon testleri |
+| CVXPY | MPC optimizasyon problemi (İP4) |
 | Git / GitHub | Sürüm kontrolü ve ilerleme takibi |
 
-> Simülasyon ortamı kesinleştiğinde bu tablo güncellenecektir.
+> **Simülasyon ortamı kararı (İP2):** PyBullet yerine İP1 modelini doğrudan entegre eden NumPy
+> tabanlı özel bir simülatör geliştirildi. Gerekçe: denklemlerin şeffaflığı, Digital Twin
+> doğrulamasında (İP6) model farkının kontrol edilebilmesi, koşu sırasında parametre değişimi ve
+> Windows/Python 3.12 için PyBullet'in hazır paketinin olmaması. Ayrıntılar:
+> [docs/ip2_simulasyon.md](docs/ip2_simulasyon.md#1-simülasyon-ortamı-seçimi).
 
 ---
 
@@ -126,9 +131,27 @@ cd self-balancing-robot-digital-twin
 python -m venv .venv
 # Windows: .venv\Scripts\activate   |   Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .            # sbr paketini kurar (isteğe bağlı; betikler src/ yolunu kendisi ekler)
 ```
 
-Simülasyonu çalıştırma komutları, kod eklendikçe burada belirtilecektir.
+### Çalıştırma
+
+```bash
+# İP1 — model analizi: doğrusal model, kutuplar, doğrusallaştırma geçerliliği (results/ip1/)
+python simulation/ip1_analysis.py --sympy
+
+# İP2 — tek senaryo (grafik/animasyon results/ip2/ altına)
+python simulation/run_scenario.py D1
+python simulation/run_scenario.py D3 --set force=12 --animate
+python simulation/run_scenario.py D5 --set slope_deg=12 --set ground=buz --show
+python simulation/run_scenario.py D6 --set delay_ms=20
+
+# İP2 — tüm deney senaryoları + parametre taramaları + özet tablo
+python simulation/run_all.py --animate
+
+# Testler
+python -m pytest
+```
 
 ---
 
@@ -159,8 +182,8 @@ Sonuçlar ve grafikler: [results/](results/)
 ## 9. Yol Haritası ve Düzenli İlerleme Günlüğü
 
 ### Yol Haritası
-- [ ] Dinamik model ve doğrusallaştırma (İP1)
-- [ ] Simülasyon ortamının kurulması (İP2)
+- [x] Dinamik model ve doğrusallaştırma (İP1) — [docs/ip1_dinamik_model.md](docs/ip1_dinamik_model.md)
+- [x] Simülasyon ortamının kurulması (İP2) — [docs/ip2_simulasyon.md](docs/ip2_simulasyon.md)
 - [ ] Durum kestirimi (İP3)
 - [ ] PID ve LQR kontrolcüleri (İP4)
 - [ ] MPC kontrolcüsü (İP4)
@@ -174,6 +197,7 @@ Sonuçlar ve grafikler: [results/](results/)
 |---|---|---|---|
 | 2026-11-20 | Grup oluşturuldu, Konu 08 seçildi, GitHub deposu ve klasör yapısı hazırlandı | Repo iskeleti hazır | Dinamik modelin çıkarılması ve simülasyon ortamının kurulması |
 | 2026-11-21 | Depo GitHub'a yüklendi, depo linki kayıt formuna eklenmek üzere hazırlandı | Repo yapısı rehbere uygun | Üyelerin CV'lerinin `cv/` klasörüne eklenmesi |
+| 2026-12-18 | **İP1:** 3 serbestlik dereceli (ilerleme, yunuslama, sapma) doğrusal olmayan model Lagrange–d'Alembert yöntemiyle SymPy'de türetildi ve NumPy'de kodlandı; eğimde denge noktası, sayısal/analitik doğrusallaştırma, kontrol edilebilirlik/gözlenebilirlik analizi yapıldı. **İP2:** RK4 tabanlı simülatör, DC motor (tork–hız eğrisi), IMU/enkoder modelleri (gecikme, gürültü, bias, nicemleme), bozucu/olay sistemi ve D1–D6 senaryoları + parametre taramaları eklendi. 41 test geçiyor. | Holonomik olmayan kısıt nedeniyle düz Lagrange yanlış sonuç veriyordu; Lagrange–d'Alembert ile düzeltildi. PyBullet Windows/Py3.12'de kurulamadığı için özel simülatöre geçildi. Temel LQI kontrolcüsü 20 ms algılama gecikmesinde ve 12 N itmede düşüyor. | İP3: IMU + enkoder füzyonu (tamamlayıcı filtre, Kalman filtresi); kontrolcünün ideal durum yerine kestirilen durumu kullanması |
 
 ---
 
@@ -181,7 +205,10 @@ Sonuçlar ve grafikler: [results/](results/)
 
 Kaynaklar ve makaleler: [references/](references/)
 
-1. *(eklenecek)*
+1. Y. Kim, S. H. Kim, Y. K. Kwak, "Dynamic analysis of a nonholonomic two-wheeled inverted pendulum robot," *Journal of Intelligent and Robotic Systems*, 44, 25–46, 2005.
+2. F. Grasser, A. D'Arrigo, S. Colombi, A. C. Rufer, "JOE: a mobile, inverted pendulum," *IEEE Transactions on Industrial Electronics*, 49(1), 107–114, 2002.
+3. K. Pathak, J. Franch, S. K. Agrawal, "Velocity and position control of a wheeled inverted pendulum by partial feedback linearization," *IEEE Transactions on Robotics*, 21(3), 505–513, 2005.
+4. A. M. Bloch, *Nonholonomic Mechanics and Control*, Springer, 2003. (Lagrange–d'Alembert ilkesi)
 
 ---
 
@@ -189,12 +216,16 @@ Kaynaklar ve makaleler: [references/](references/)
 
 ```
 ├── README.md          Proje tanıtımı ve takip
-├── src/               Kaynak kodlar
-├── simulation/        Çalışan simülasyon
-├── docs/              Rapor ve diyagramlar
-├── results/           Test çıktıları
+├── src/sbr/           Kaynak kodlar (Python paketi)
+│   ├── model/         İP1: parametreler, sembolik türetme, dinamik model, doğrusallaştırma
+│   └── sim/           İP2: simülatör, aktüatör, sensörler, bozucular, senaryolar, metrikler
+├── simulation/        Çalıştırılabilir betikler (ip1_analysis, run_scenario, run_all)
+├── tests/             pytest testleri
+├── docs/              Rapor ve diyagramlar (ip1_dinamik_model.md, ip2_simulasyon.md)
+├── results/           Test çıktıları (ip1/, ip2/)
 ├── cv/                Tüm grup üyelerinin CV'leri
 ├── requirements.txt   Yazılım bağımlılıkları
+├── pyproject.toml     Paket ve pytest yapılandırması
 ├── assets/            Görseller ve veri kaynakları
 └── references/        Araştırma kaynakları ve referanslar
 ```
