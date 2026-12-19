@@ -41,7 +41,8 @@ def compute_metrics(res: SimResult, theta_band_deg: float = 1.0, x_band: float =
     else:
         x_overshoot = float("nan")
 
-    sat = np.abs(res.tau_cmd - res.tau) > 1e-6
+    # Doygunluk: motor tork sınırının (stall veya tork–hız eğrisi) aktif olduğu süre oranı
+    sat = res.limited if res.limited.size == len(res.t) else np.abs(res.tau_cmd - res.tau) > 1e-6
 
     return {
         "fallen": bool(res.fallen),

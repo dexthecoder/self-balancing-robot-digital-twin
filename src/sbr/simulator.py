@@ -10,9 +10,12 @@ Yapı (her fizik adımında, varsayılan 1 kHz):
   (yük, sürtünme) simüle edilir; kontrolcü yalnızca kendi nominal modelini bilir.
 * Motor modeli: birinci derece tork gecikmesi (motor_tc), tork doygunluğu ve
   doğrusal tork–hız eğrisi (ω_rel → ω_max iken kullanılabilir tork → 0).
-* Ölçüm modeli: sensör gecikmesi (fizik adımı çözünürlüğünde) ve beyaz Gauss
-  gürültüsü. İP3'te bu kısım IMU/enkoder modeli + durum kestirimcisi ile
-  değiştirilecektir (``estimator`` argümanı).
+* Ölçüm modeli (iki seçenek):
+    - ideal:  gecikmeli gerçek durum + beyaz Gauss gürültüsü (Scenario.noise_std)
+    - sensör: ``sensors`` (IMU + enkoder, sensors.py) ham ölçüm üretir,
+              ``estimator`` (estimation.py) bunu durum kestirimine çevirir (İP3)
+  Her iki durumda da gecikme Scenario.sensor_delay ile fizik adımı
+  çözünürlüğünde uygulanır.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from typing import Callable, Protocol
 
 import numpy as np
 
-from .dynamics import relative_wheel_speed, rk4_step
+from .dynamics import relative_wheel_speed, rk4_step, state_derivative
 from .params import RobotParams
 
 
@@ -90,6 +93,11 @@ class SimResult:
     fallen: bool
     t_fall: float | None
     events: list[tuple[float, str]]
+    ctrl_idx: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=int))  # kontrol anları
+    estimator: str = "İdeal"
+    estimate_time: np.ndarray = field(default_factory=lambda: np.zeros(0))  # kestirim süresi [s]
+    extra: dict = field(default_factory=dict)  # kontrolcü/kestirimci kayıtları (ör. RLS)
+    limited: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=bool))  # tork sınırı aktif mi
 
 
 def motor_torque_limit(tau: float, w_rel: float, p: RobotParams) -> float:
@@ -110,7 +118,15 @@ def simulate(
     scenario: Scenario,
     config: SimConfig | None = None,
     estimator=None,
+    sensors=None,
 ) -> SimResult:
+    """Senaryoyu çalıştırır.
+
+    sensors verilirse estimator zorunludur: ham IMU/enkoder ölçümü kestirimciye
+    gider. Verilmezse kontrolcü "ideal" ölçümü (gecikmeli durum + gürültü) görür.
+    """
+    if sensors is not None and estimator is None:
+        raise ValueError("sensors verildiğinde estimator da verilmelidir")
     cfg = config or SimConfig()
     rng = np.random.default_rng(cfg.seed)
     n = int(round(scenario.t_end / cfg.dt))
@@ -123,12 +139,15 @@ def simulate(
     S_meas = np.zeros((n, 4))
     tau_cmd_arr = np.zeros(n)
     tau_arr = np.zeros(n)
+    lim_arr = np.zeros(n, dtype=bool)
     w_arr = np.zeros(n)
     xr_arr = np.zeros(n)
     vr_arr = np.zeros(n)
     F_arr = np.zeros(n)
     a_arr = np.zeros(n)
     ctimes: list[float] = []
+    etimes: list[float] = []
+    cidx: list[int] = []
 
     controller.reset()
     if estimator is not None:
@@ -137,6 +156,7 @@ def simulate(
     s = np.asarray(scenario.s0, dtype=float).copy()
     tau_cmd = 0.0
     tau_act = 0.0
+    tau = 0.0
     s_meas = s.copy()
     fallen, t_fall = False, None
     last = n
@@ -146,15 +166,33 @@ def simulate(
         S[i] = s
         p = scenario.plant(t)
         x_ref, v_ref = scenario.reference(t)
+        F = scenario.push_force(t)
+        alpha = scenario.slope(t, s[0])
 
-        # --- Kontrol (ZOH, ctrl_dt periyodunda) ---
+        # --- Ölçüm + kestirim + kontrol (ZOH, ctrl_dt periyodunda) ---
         if i % k_ctrl == 0:
-            delayed = S[max(0, i - d)]
-            meas = delayed + noise_std * rng.standard_normal(4)
-            s_meas = estimator.update(t, meas) if estimator is not None else meas
+            j = max(0, i - d)
+            if sensors is not None:
+                # Örnekleme, o andaki yeni komut uygulanmadan hemen önce yapılır:
+                # ivme, j anındaki durum ve bir önceki adımda uygulanan torkla oluşur.
+                tau_before = tau_arr[j - 1] if j > 0 else 0.0
+                F_j, a_j = (F_arr[j], a_arr[j]) if j < i else (F, alpha)
+                p_j = scenario.plant(t_arr[j])
+                sd_j = state_derivative(S[j], tau_before, p_j, F_j, a_j)
+                y = sensors.measure(S[j], sd_j, a_j, p_j, rng)
+                t0 = time.perf_counter()
+                s_meas = estimator.update(t, y, tau_cmd)
+                etimes.append(time.perf_counter() - t0)
+            else:
+                meas = S[j] + noise_std * rng.standard_normal(4)
+                if estimator is not None:
+                    s_meas = estimator.update(t, meas, tau_cmd)
+                else:
+                    s_meas = meas
             t0 = time.perf_counter()
             tau_cmd = float(controller.compute(t, s_meas, x_ref, v_ref))
             ctimes.append(time.perf_counter() - t0)
+            cidx.append(i)
 
         # --- Motor dinamiği ve sınırlar ---
         if p.motor_tc > 0.0:
@@ -163,9 +201,7 @@ def simulate(
             tau_act = tau_cmd
         w_rel = relative_wheel_speed(s, p)
         tau = motor_torque_limit(tau_act, w_rel, p)
-
-        F = scenario.push_force(t)
-        alpha = scenario.slope(t, s[0])
+        lim_arr[i] = abs(tau - tau_act) > 1e-9
 
         S_meas[i] = s_meas
         tau_cmd_arr[i] = tau_cmd
@@ -199,4 +235,9 @@ def simulate(
         fallen=fallen,
         t_fall=t_fall,
         events=list(scenario.events),
+        ctrl_idx=np.asarray(cidx, dtype=int),
+        estimator=getattr(estimator, "name", "İdeal") if estimator is not None else "İdeal",
+        estimate_time=np.asarray(etimes),
+        extra=dict(getattr(controller, "log", {}) or {}),
+        limited=lim_arr[sl],
     )

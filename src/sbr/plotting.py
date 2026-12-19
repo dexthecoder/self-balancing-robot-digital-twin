@@ -35,8 +35,69 @@ CONTROLLER_STYLE = {
 }
 
 
+DASHES = ["-", (0, (6, 2)), (0, (2, 1.5)), (0, (6, 2, 2, 2)), (0, (1, 1)), (0, (8, 3)), "-", (0, (3, 3))]
+
+
+def series_style(i: int) -> dict:
+    """i. seriye sabit renk + çizgi deseni (renk tek başına kimlik taşımaz)."""
+    return dict(color=SERIES[i % len(SERIES)], linestyle=DASHES[i % len(DASHES)])
+
+
 def _style_for(name: str, i: int) -> dict:
-    return CONTROLLER_STYLE.get(name, dict(color=SERIES[i % len(SERIES)], linestyle="-"))
+    return CONTROLLER_STYLE.get(name, series_style(i))
+
+
+def plot_panels(
+    panels: list[tuple[str, list[tuple]]],
+    title: str,
+    path: str | Path,
+    xlabel: str = "Zaman [s]",
+    events: list[tuple[float, str]] | None = None,
+    figsize: tuple[float, float] | None = None,
+    reference_label: str = "Gerçek",
+) -> Path:
+    """Genel çok panelli zaman serisi grafiği.
+
+    panels: [(y_etiketi, [(t, y, etiket, stil_dict | None), ...]), ...]
+    Etiketi ``reference_label`` olan seri koyu gri ve kalın çizilir (gerçek değer).
+    """
+    apply_theme()
+    n = len(panels)
+    fig, axes = plt.subplots(n, 1, figsize=figsize or (8, 2.2 * n + 0.8), sharex=True, squeeze=False)
+    axes = axes[:, 0]
+    for ax, (ylabel, series) in zip(axes, panels):
+        for i, (t, y, label, style) in enumerate(series):
+            if label == reference_label:
+                ax.plot(t, y, color=TEXT_2, linewidth=2.6, alpha=0.45, label=label, zorder=1)
+            else:
+                ax.plot(t, y, label=label, **(style or series_style(i)), zorder=2)
+        ax.set_ylabel(ylabel)
+        if events:
+            _mark_events(ax, events)
+    axes[-1].set_xlabel(xlabel)
+    # Lejant: tüm panellerdeki benzersiz etiketler, başlığın altında tek satır
+    seen, handles, labels = set(), [], []
+    for ax in axes:
+        for h, lab in zip(*ax.get_legend_handles_labels()):
+            if lab not in seen:
+                seen.add(lab)
+                handles.append(h)
+                labels.append(lab)
+    if events:
+        for t_e, txt in events:
+            axes[0].annotate(txt, (t_e, 1.0), xycoords=("data", "axes fraction"), fontsize=7.5,
+                             color=TEXT_2, xytext=(3, -10), textcoords="offset points")
+    ncol = min(len(labels), 4)
+    rows = int(np.ceil(len(labels) / ncol))
+    top = 1 - (0.45 + 0.22 * rows) / fig.get_figheight()
+    fig.legend(handles, labels, loc="upper right", ncol=ncol, bbox_to_anchor=(0.99, 1 - 0.4 / fig.get_figheight()))
+    fig.suptitle(title, color=TEXT, fontsize=11, fontweight="bold", x=0.02, y=0.995, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, top - 0.03))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
 
 
 def apply_theme() -> None:
@@ -88,6 +149,10 @@ def plot_comparison(results: list[SimResult], title: str, path: str | Path) -> P
             ax.plot(ref.t, fref(ref), color=TEXT_2, linestyle=(0, (4, 3)), linewidth=1.2, label="Referans")
         for i, r in enumerate(results):
             lbl = r.controller + (" (düştü)" if r.fallen else "")
+            twin = next((q.controller for q in results[:i]
+                         if len(q.t) == len(r.t) and np.allclose(q.s, r.s, rtol=0, atol=2e-3)), None)
+            if twin:  # (neredeyse) aynı yörünge: öncekinin altında kalıp görünmez
+                lbl += f" (≈ {twin}, çakışık)"
             ax.plot(r.t, f(r), label=lbl, **_style_for(r.controller, i))
         ax.set_ylabel(label)
         _mark_events(ax, ref.events)
@@ -122,10 +187,16 @@ def plot_sweep(
     """Parametre taraması: her kontrolcü için metrik–parametre eğrisi; düşme ×."""
     apply_theme()
     fig, ax = plt.subplots(figsize=(7, 3.8))
+    drawn: list[tuple[str, np.ndarray]] = []
     for i, (name, y) in enumerate(series.items()):
         st = _style_for(name, i)
-        ax.plot(values, y, marker="o", markersize=5, label=name, **st,
+        # Birebir aynı sonuç veren seri, öncekinin altında kalıp görünmez → etikette belirt
+        same = next((n for n, yy in drawn
+                     if np.allclose(yy, y, rtol=0.02, atol=0.02 * (np.nanmax(np.abs(y)) + 1e-9), equal_nan=True)), None)
+        label = f"{name} (≈ {same}, çakışık)" if same else name
+        ax.plot(values, y, marker="o", markersize=5, label=label, **st,
                 markeredgecolor=SURFACE, markeredgewidth=1.0)
+        drawn.append((name, np.asarray(y, float)))
         f = fallen[name]
         if np.any(f):
             ax.plot(values[f], y[f], linestyle="none", marker="X", markersize=9, color=st["color"],
