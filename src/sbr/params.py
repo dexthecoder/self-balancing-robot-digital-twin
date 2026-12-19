@@ -56,3 +56,20 @@ class RobotParams:
 
 
 NOMINAL = RobotParams()
+
+# "Gerçek robot" yerine geçen tesis (İP6/İP7). Kontrolcüler ve Digital Twin bu
+# değerleri BİLMEZ; nominal modelden sapmalar, üretim toleransları ve
+# modellenmemiş etkiler olarak bilinçli seçilmiştir:
+#   +%10 gövde kütlesi, 1 cm daha yüksek kütle merkezi, +%20 atalet,
+#   %50 daha fazla motor sürtünmesi, %40 daha fazla yuvarlanma sürtünmesi,
+#   0.15 N Coulomb sürtünmesi, 12 ms motor tork gecikmesi, %5 düşük boşta hız.
+REAL_ROBOT = RobotParams(
+    M=1.32,
+    l=0.13,
+    J_b=6.0e-3,
+    b_m=3.0e-3,
+    b_r=0.07,
+    c_r=0.15,
+    motor_tc=0.012,
+    omega_max=38.0,
+)

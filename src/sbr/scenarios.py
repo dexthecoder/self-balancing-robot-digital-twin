@@ -69,9 +69,10 @@ def pulse(t_start: float, duration: float, amplitude: float) -> Callable[[float]
 # ---------------------------------------------------------------------- #
 # Senaryolar
 # ---------------------------------------------------------------------- #
-def d1_initial_tilt(theta0_deg: float = 10.0, t_end: float = 4.0) -> Scenario:
+def d1_initial_tilt(theta0_deg: float = 10.0, t_end: float = 4.0, base: RobotParams = NOMINAL) -> Scenario:
     return Scenario(
         name="D1",
+        plant=lambda t: base,
         description=f"Başlangıçta dengelenme (θ0 = {theta0_deg:g}°)",
         t_end=t_end,
         s0=np.array([0.0, np.radians(theta0_deg), 0.0, 0.0]),
@@ -79,11 +80,13 @@ def d1_initial_tilt(theta0_deg: float = 10.0, t_end: float = 4.0) -> Scenario:
 
 
 def d2_tracking(
-    distance: float = 1.0, v_max: float = 0.4, a_max: float = 0.5, t_end: float = 7.0
+    distance: float = 1.0, v_max: float = 0.4, a_max: float = 0.5, t_end: float = 7.0,
+    base: RobotParams = NOMINAL,
 ) -> Scenario:
     ref = trapezoid_profile(0.5, distance, v_max, a_max)
     return Scenario(
         name="D2",
+        plant=lambda t: base,
         description=f"Konum/hız takibi ({distance:g} m, v_max = {v_max:g} m/s)",
         t_end=t_end,
         reference=ref,
@@ -91,9 +94,12 @@ def d2_tracking(
     )
 
 
-def d3_push(push_N: float = 5.0, duration: float = 0.1, t_end: float = 4.0) -> Scenario:
+def d3_push(
+    push_N: float = 5.0, duration: float = 0.1, t_end: float = 4.0, base: RobotParams = NOMINAL
+) -> Scenario:
     return Scenario(
         name="D3",
+        plant=lambda t: base,
         description=f"Dış itme ({push_N:g} N × {duration * 1e3:g} ms)",
         t_end=t_end,
         push_force=pulse(1.0, duration, push_N),
@@ -102,25 +108,27 @@ def d3_push(push_N: float = 5.0, duration: float = 0.1, t_end: float = 4.0) -> S
 
 
 def d4_payload(
-    payload_kg: float = 0.4, payload_h: float = 0.25, t_change: float = 1.0, t_end: float = 7.0
+    payload_kg: float = 0.4, payload_h: float = 0.25, t_change: float = 1.0, t_end: float = 7.0,
+    base: RobotParams = NOMINAL,
 ) -> Scenario:
-    loaded = NOMINAL.with_payload(payload_kg, payload_h)
+    loaded = base.with_payload(payload_kg, payload_h)
     ref = trapezoid_profile(2.0, 0.6, 0.3, 0.5)
     return Scenario(
         name="D4",
         description=f"Yük değişimi (+{payload_kg:g} kg @ {payload_h:g} m), ardından 0.6 m hareket",
         t_end=t_end,
         reference=ref,
-        plant=lambda t: loaded if t >= t_change else NOMINAL,
+        plant=lambda t: loaded if t >= t_change else base,
         events=[(t_change, "yük eklendi"), (2.0, "hareket başlar")],
     )
 
 
 def d5_terrain(
-    slope_deg: float = 6.0, c_r: float = 0.3, slope_start: float = 0.3, t_end: float = 9.0
+    slope_deg: float = 6.0, c_r: float = 0.3, slope_start: float = 0.3, t_end: float = 9.0,
+    base: RobotParams = NOMINAL,
 ) -> Scenario:
     alpha = np.radians(slope_deg)
-    plant = NOMINAL.replace(c_r=c_r)
+    plant = base.replace(c_r=max(c_r, base.c_r))
     ref = trapezoid_profile(0.5, 1.0, 0.25, 0.4)
     return Scenario(
         name="D5",
@@ -134,7 +142,8 @@ def d5_terrain(
 
 
 def d6_delay_noise(
-    delay_ms: float = 10.0, noise_scale: float = 1.0, push_N: float = 3.0, t_end: float = 5.0
+    delay_ms: float = 10.0, noise_scale: float = 1.0, push_N: float = 3.0, t_end: float = 5.0,
+    base: RobotParams = NOMINAL,
 ) -> Scenario:
     # Not: ~10 ms üzerindeki gecikmelerde nominal ayarlı kontrolcüler tork
     # sınırında kalıcı salınıma (limit cycle) girer; bkz. simulation/sweep.py.
@@ -142,6 +151,7 @@ def d6_delay_noise(
     base_noise = np.array([1e-3, np.radians(0.5), 0.01, np.radians(2.0)])
     return Scenario(
         name="D6",
+        plant=lambda t: base,
         description=f"Algılama gecikmesi ({delay_ms:g} ms) ve gürültü (×{noise_scale:g})",
         t_end=t_end,
         s0=np.array([0.0, np.radians(5.0), 0.0, 0.0]),
@@ -163,6 +173,7 @@ SCENARIOS: dict[str, Callable[..., Scenario]] = {
 
 
 def make_scenario(name: str, **kwargs) -> Scenario:
+    """Senaryo üretir. ``base`` ile tesis (ör. params.REAL_ROBOT) seçilebilir."""
     try:
         return SCENARIOS[name.upper()](**kwargs)
     except KeyError:
