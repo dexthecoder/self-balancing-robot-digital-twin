@@ -1,8 +1,8 @@
-# İP2 + İP4 — Simülasyon Ortamı ve Kontrolcülerin Karşılaştırılması (ilk sürüm)
+# İP2 + İP4 — Simülasyon Ortamı ve Kontrolcülerin Karşılaştırılması
 
 Kod: [`src/sbr/simulator.py`](../src/sbr/simulator.py), [`src/sbr/scenarios.py`](../src/sbr/scenarios.py), [`src/sbr/controllers/`](../src/sbr/controllers/) · Sonuçlar: [`results/`](../results/)
 
-> Bu belge ilk deney turunun sonuçlarını içerir. Durum kestirimi (İP3) henüz eklenmedi. Kontrolcüler gecikmeli ve gürültülü *durum ölçümünü* doğrudan kullanıyor. MPC ve adaptif kontrol sonraki adımlarda eklenecek.
+> Bu belgedeki deneylerde kontrolcüler "ideal ölçümü" (gecikmeli ve gürültülü gerçek durum) kullanır; böylece kontrolcüler kestirimciden bağımsız karşılaştırılır. Sensör ve kestirimci zinciriyle sonuçlar: [03_durum_kestirimi.md](03_durum_kestirimi.md) ve entegre sistem ([RAPOR.md](RAPOR.md) §8). Adaptif LQR: [04_sistem_tanilama_adaptif.md](04_sistem_tanilama_adaptif.md).
 
 ## 1. Simülasyon ortamı (İP2)
 
@@ -18,7 +18,7 @@ Kod: [`src/sbr/simulator.py`](../src/sbr/simulator.py), [`src/sbr/scenarios.py`]
 
 ## 2. Kontrolcüler (İP4)
 
-Üç kontrolcü de **yalnızca nominal modelle** tasarlandı. Senaryolardaki tesis değişikliklerinden haberleri yoktur.
+Tüm kontrolcüler **yalnızca nominal modelle** tasarlandı. Senaryolardaki tesis değişikliklerinden haberleri yoktur.
 
 ### 2.1 Kaskad PID
 ```
@@ -44,6 +44,16 @@ Takip için sabit hız trim değerleri ileri besleme olarak eklenir: $\tau = \ta
 ### 2.3 LQI (integral eylemli LQR)
 Konum hatasının integrali ek bir durum olarak eklendi ($\int x$ için izin verilen sapma 0.05 m·s). Eğim ve Coulomb sürtünmesi gibi sabit bozucularda kalıcı hatayı giderir.
 
+### 2.4 Model öngörülü kontrol (MPC)
+Hata koordinatlarında ($e = s - s_{ref}$, $\delta\tau = \tau - \tau_{ss}$) N = 20 adımlık (100 ms) öngörü yapılır ve her periyotta bir QP çözülür (CVXPY + OSQP [8, 9]):
+
+$$\min \sum_{k<N} \left(e_k^TQe_k + R\,\delta\tau_k^2 + \rho\,\sigma_k\right) + e_N^TPe_N$$
+$$e_{k+1} = A_de_k + B_d\delta\tau_k,\quad |\tau_k| \le \tau_{max},\quad \tau_k \le \tau_{max}\Big(1 - \frac{\omega_k}{\omega_{max}}\Big),\quad \tau_k \ge -\tau_{max}\Big(1 + \frac{\omega_k}{\omega_{max}}\Big),\quad |\theta_k| \le 20° + \sigma_k$$
+
+- **Q ve R, LQI ile aynı; terminal ağırlık P ayrık Riccati çözümü.** Böylece kısıtlar aktif değilken MPC, LQI'ye eşit olur (D1–D6'da metrikler 0.001 hassasiyetle aynı; `test_mpc_equals_lqi_when_constraints_inactive`). Karşılaştırma yalnızca **kısıtları ele almanın** etkisini ölçer.
+- Motorun tork–hız eğrisi, ω_rel duruma doğrusal bağlı olduğu için iki doğrusal eşitsizlikle tam olarak ifade edilebiliyor. LQR bu sınırı bilmez.
+- Açı kısıtı esnek kısıttır ($\sigma_k \ge 0$, ρ = 10⁴): QP her zaman çözülebilir kalır. Çözüm başarısız olursa LQR kazancına geri dönülür.
+
 ## 3. Deney sonuçları
 
 Tam tablo: [`results/metrics.md`](../results/metrics.md). Grafikler: `results/D*_karsilastirma.png`, `results/sweep_*.png`.
@@ -56,6 +66,7 @@ Tam tablo: [`results/metrics.md`](../results/metrics.md). Grafikler: `results/D*
 | **D4** +0.4 kg yük (0.25 m) | Yükseğe eklenen yük üç kontrolcüyü de bozmuyor. Kütle merkezi yükseldiği için düşme dinamiği yavaşlıyor. Yük taraması 1.6 kg'a kadar düşme göstermiyor. |
 | **D5** 6° yokuş + Coulomb sürtünmesi | **LQR 6.5 cm kalıcı konum hatası bırakıyor.** İntegral içeren PID (1.3 cm) ve LQI (0.5 cm) bu hatayı gideriyor. Modelde olmayan sabit bozucular için integral eylem şart. |
 | **D6** 10 ms gecikme + gürültü | PID sorunsuz. **LQR ve LQI tork sınırında kalıcı salınıma giriyor** (%20 doygunluk, PID'nin ~9 katı enerji). |
+| **MPC** (tüm senaryolar) | Kısıtların aktif olmadığı D1–D6'da LQI ile aynı. Fark yalnızca kısıtların devreye girdiği büyük itmelerde ortaya çıkıyor (aşağıda). |
 
 ### 3.1 Başarısızlık koşulları (parametre taramaları)
 
@@ -63,20 +74,21 @@ Tam tablo: [`results/metrics.md`](../results/metrics.md). Grafikler: `results/D*
 
 **İtme** (`sweep_push.png`): Belirgin bir **kararlılık – hareket kabiliyeti ödünleşimi** ortaya çıkıyor:
 
-| İtme | PID: θ maks / konum sapması | LQR | LQI |
-|---|---|---|---|
-| 10 N | 12.3° / 0.27 m | 15.3° / 0.24 m | 22.8° / 0.18 m |
-| 16 N | 12.8° / 0.62 m | 24.2° / 0.39 m | 37.1° / 0.32 m |
-| 20 N | 13.0° / 1.02 m | 30.5° / 0.63 m | **düştü** (18 N'da) |
+| İtme (100 ms) | PID: θ maks / konum sapması | LQR | LQI | MPC |
+|---|---|---|---|---|
+| 10 N | 12.3° / 0.27 m | 15.3° / 0.24 m | 22.8° / 0.18 m | 20.0° / 0.19 m (açı kısıtı aktif) |
+| 16 N | 12.8° / 0.62 m | 24.2° / 0.39 m | 37.1° / 0.32 m | **20.1° / 0.40 m** |
+| 18 N | 12.9° / 0.77 m | 27.1° / 0.47 m | **düştü** | **20.1° / 0.51 m** |
+| 20 N | 13.0° / 1.02 m | 30.5° / 0.63 m | düştü | düştü |
 
-PID'deki θ_ref sınırı (12°) gövdenin aşırı eğilmesini engelliyor; robot bunun yerine uzağa sürükleniyor. LQI ise konumu sıkı tutmak için agresif biçimde eğiliyor ve 18 N'da tork sınırını aşıp düşüyor. "En iyi kontrolcü" sorusunun cevabı, öncelik açı güvenliği mi yoksa konum mu olduğuna bağlıdır.
+PID'deki θ_ref sınırı (12°) gövdenin aşırı eğilmesini engelliyor; robot bunun yerine uzağa sürükleniyor. LQI konumu sıkı tutmak için agresif biçimde eğiliyor ve 18 N'da tork sınırını aşıp düşüyor. **MPC, aynı ağırlıklarla açıyı 20°'de tutup torku kısıtlar içinde planlayarak 18 N'ı karşılıyor.** 20 N'da ise kısıtlar içinde kurtarıcı bir yörünge kalmıyor. "En iyi kontrolcü" sorusunun cevabı, öncelik açı güvenliği mi yoksa konum mu olduğuna bağlıdır.
+
+**Gecikme taramasında** MPC LQI ile aynı (≤ 7.5 ms): kısıt yönetimi modellenmemiş gecikmeye karşı fayda sağlamıyor, çünkü sorun kısıtlarda değil modelin kendisinde.
 
 ### 3.2 Hesaplama maliyeti
-Python'da kontrol çağrısı başına ortalama süre PID ≈ 11 µs, LQR ≈ 10 µs, LQI ≈ 15 µs. Üçü de 5 ms'lik periyodun çok altında. MPC eklendiğinde bu karşılaştırma anlam kazanacak.
+Python'da kontrol çağrısı başına ortalama süre (ölçümler makine yüküne göre değişiyor): PID, LQR ve LQI 10–45 µs, adaptif LQR 70–240 µs (RLS + periyodik Riccati), **MPC 2.3–5.5 ms**. MPC'nin çözüm süresi 5 ms'lik kontrol periyoduna eşit ya da daha uzun: bu hâliyle gerçek zamanlı uygulanamaz. Gömülü uygulama için açık (explicit) MPC, daha kısa ufuk veya özel bir QP çözücü gerekir.
 
-## 4. Açık sorunlar ve sonraki adımlar
-- [ ] **İP3:** IMU (jiroskop + ivmeölçer) ve enkoder ölçüm modeli. Complementary filtre ve Kalman filtresi ile ölçüm gecikmesi ve gürültüsüne karşı karşılaştırma.
-- [ ] **İP4:** MPC (CVXPY veya hızlı QP). Tork ve açı kısıtlarını doğrudan ele alması bekleniyor (itme taramasında LQI'nin düştüğü bölge).
-- [ ] D2'deki aşımı azaltmak için ivme ileri beslemesi veya referans şekillendirme
-- [ ] Gecikmeye dayanıklı LQR ayarı (R taraması) — performans/dayanıklılık ödünleşimi
-- [ ] **İP5:** RLS ile kütle, l ve sürtünme kestirimi, adaptif kazanç güncelleme
+## 4. Açık sorunlar
+- D2'deki hedefi aşma (8–16 cm): ivme ileri beslemesi veya referans şekillendirme ile azaltılabilir.
+- MPC'nin hesaplama süresi (yukarıda).
+- Gecikmeye karşı en etkili çözüm kontrolcü değil kestirimci tarafında bulundu (gecikme telafisi, [03_durum_kestirimi.md](03_durum_kestirimi.md)). Daha yumuşak bir LQR ayarı (en hızlı kutup ≈ −30 rad/s) gecikme varsayımı yanlış olduğunda salınımı azaltıyor ([`results/estimation_robustness.md`](../results/estimation_robustness.md)).
