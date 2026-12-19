@@ -114,6 +114,8 @@ $$\tau_{ss} = \Big(\frac{b_m}{r} + b_r r\Big)v,\qquad \sin\theta_{ss} = \frac{b_
 
 Bu değerler LQR'da ileri besleme (feedforward) olarak kullanılır.
 
-## 6. Sonraki adımlar
-- Yaw (dönüş) alt sisteminin eklenmesi (isteğe bağlı)
-- Çekiş sınırı / kayma modeli → İP6'da model yetersizliği örneği olarak
+## 6. Modelin geçerlilik sınırları (İP6'da ölçüldü)
+- **Doğrusallaştırma:** yaklaşık 10°'ye kadar yeterli; 100 ms ufukta θ₀ = 10°'de 1.2°, 20°'de 6.4°, 30°'de 14.7° fark ([05_digital_twin.md](05_digital_twin.md) S4).
+- **Motor dinamiği (V4):** 12–15 ms'lik motor gecikmesi parametre güncellemesiyle açıklanamıyor; model yapısının genişletilmesi gerekiyor (S3).
+- **Coulomb sürtünmesi (V5):** nominal twin'in 100 ms öngörü hatasını 1.2°'ye çıkarıyor; RLS ile c_r kestirilince 0.07°'ye iniyor.
+- **Kayma (V2) ve yaw (V1):** bu çalışmada modellenmedi; gelecek çalışma olarak bırakıldı.
